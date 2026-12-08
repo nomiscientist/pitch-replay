@@ -1,4 +1,5 @@
 """The versioned on-disk contract between tracking producers and consumers."""
+
 from dataclasses import asdict, dataclass, field
 import json
 import math
@@ -13,8 +14,14 @@ ROLES = ("home", "away", "referee", "ball", "unknown")
 FORMAT_VERSION = 1
 DEFAULT_TEAM_COLOURS = {"home": "#E63946", "away": "#2A6FDB"}
 FRAME_COLUMNS = {
-    "frame": "int32", "t": "float64", "track_id": "int32", "role": "string",
-    "x": "float32", "y": "float32", "observed": "bool", "confidence": "float32",
+    "frame": "int32",
+    "t": "float64",
+    "track_id": "int32",
+    "role": "string",
+    "x": "float32",
+    "y": "float32",
+    "observed": "bool",
+    "confidence": "float32",
 }
 
 
@@ -25,14 +32,22 @@ class TrackingFormatError(ValueError):
 def cache_dir() -> Path:
     """One cache root for raw downloads and converted clips, independent of cwd."""
     override = os.environ.get("PITCH_REPLAY_CACHE")
-    return Path(override).expanduser().resolve() if override else Path.home() / ".cache" / "pitch-replay"
+    return (
+        Path(override).expanduser().resolve()
+        if override
+        else Path.home() / ".cache" / "pitch-replay"
+    )
 
 
-def frame_range(n_frames: int | None, fps: float, start_s: float = 0.0,
-                end_s: float | None = None) -> tuple[int, int | None]:
+def frame_range(
+    n_frames: int | None, fps: float, start_s: float = 0.0, end_s: float | None = None
+) -> tuple[int, int | None]:
     """Start-inclusive, end-exclusive frame bounds; None means no known end."""
-    if not math.isfinite(start_s) or start_s < 0 or (end_s is not None and
-            (not math.isfinite(end_s) or end_s < start_s)):
+    if (
+        not math.isfinite(start_s)
+        or start_s < 0
+        or (end_s is not None and (not math.isfinite(end_s) or end_s < start_s))
+    ):
         raise ValueError("invalid time window")
     first = math.ceil(start_s * fps - 1e-7)
     stop = math.ceil(end_s * fps - 1e-7) if end_s is not None else n_frames
@@ -82,12 +97,16 @@ def validate_frames(frames: pd.DataFrame, meta: MatchMeta) -> pd.DataFrame:
     if not all(np.isfinite(v) and v > 0 for v in (meta.pitch_length, meta.pitch_width)):
         raise TrackingFormatError("pitch dimensions must be positive")
     for segment in meta.segments:
-        if segment.reason not in (None, 'shot', 'mapping'):
-            raise TrackingFormatError('segment reason must be shot, mapping or null')
+        if segment.reason not in (None, "shot", "mapping"):
+            raise TrackingFormatError("segment reason must be shot, mapping or null")
         if not (0 <= segment.start_frame <= segment.end_frame < meta.n_frames):
-            raise TrackingFormatError("segment bounds must satisfy 0 <= start <= end < n_frames")
+            raise TrackingFormatError(
+                "segment bounds must satisfy 0 <= start <= end < n_frames"
+            )
     for team in (meta.home, meta.away):
-        if not isinstance(team.colour, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", team.colour):
+        if not isinstance(team.colour, str) or not re.fullmatch(
+            r"#[0-9A-Fa-f]{6}", team.colour
+        ):
             raise TrackingFormatError("team colour must be #RRGGBB")
     missing = set(FRAME_COLUMNS) - set(frames.columns)
     if missing:
@@ -95,14 +114,19 @@ def validate_frames(frames: pd.DataFrame, meta: MatchMeta) -> pd.DataFrame:
     for column in ("frame", "track_id"):
         try:
             values = pd.to_numeric(frames[column], errors="raise")
-            valid = (values.notna().all() and values.between(-(2**31), 2**31 - 1).all()
-                     and values.mod(1).eq(0).all())
+            valid = (
+                values.notna().all()
+                and values.between(-(2**31), 2**31 - 1).all()
+                and values.mod(1).eq(0).all()
+            )
         except (TypeError, ValueError, OverflowError):
             valid = False
         if not valid:
             raise TrackingFormatError(f"{column} must contain non-null int32 integers")
     if frames.observed.isna().any() or not frames.observed.isin([True, False]).all():
-        raise TrackingFormatError("observed must contain boolean values (or 0/1), with no nulls")
+        raise TrackingFormatError(
+            "observed must contain boolean values (or 0/1), with no nulls"
+        )
     try:
         result = frames.loc[:, list(FRAME_COLUMNS)].astype(FRAME_COLUMNS).copy()
     except (ValueError, TypeError, OverflowError) as exc:
@@ -125,8 +149,12 @@ def validate_view(view: pd.DataFrame, meta: MatchMeta) -> pd.DataFrame:
     result = view[["frame", "polygon"]].copy()
     try:
         f = pd.to_numeric(result.frame, errors="raise")
-        if (f.isna().any() or not f.mod(1).eq(0).all()
-                or not f.between(0, meta.n_frames - 1).all() or f.duplicated().any()):
+        if (
+            f.isna().any()
+            or not f.mod(1).eq(0).all()
+            or not f.between(0, meta.n_frames - 1).all()
+            or f.duplicated().any()
+        ):
             raise ValueError("view frame outside bounds or duplicate")
         result["frame"] = f.astype("int32")
         polygons = []
@@ -135,15 +163,26 @@ def validate_view(view: pd.DataFrame, meta: MatchMeta) -> pd.DataFrame:
             if a.ndim != 1 or len(a) % 2 or not 6 <= len(a) <= 16:
                 raise ValueError("polygon needs 3 to 8 vertices")
             a = a.reshape(-1, 2)
-            if not np.isfinite(a).all() or (np.abs(a) > [meta.pitch_length/2+.01, meta.pitch_width/2+.01]).any():
+            if (
+                not np.isfinite(a).all()
+                or (
+                    np.abs(a)
+                    > [meta.pitch_length / 2 + 0.01, meta.pitch_width / 2 + 0.01]
+                ).any()
+            ):
                 raise ValueError("polygon coordinates outside pitch or nonfinite")
             # Every other vertex must lie on the same side of every edge.
             e = np.roll(a, -1, axis=0) - a
             d = a[None, :, :] - a[:, None, :]
-            cross = e[:, None, 0]*d[:, :, 1] - e[:, None, 1]*d[:, :, 0]
-            area = np.sum(a[:, 0]*np.roll(a[:, 1], -1)-a[:, 1]*np.roll(a[:, 0], -1))
-            if (abs(area) < 1e-8 or len(np.unique(a, axis=0)) != len(a)
-                    or not ((cross >= -1e-7).all() or (cross <= 1e-7).all())):
+            cross = e[:, None, 0] * d[:, :, 1] - e[:, None, 1] * d[:, :, 0]
+            area = np.sum(
+                a[:, 0] * np.roll(a[:, 1], -1) - a[:, 1] * np.roll(a[:, 0], -1)
+            )
+            if (
+                abs(area) < 1e-8
+                or len(np.unique(a, axis=0)) != len(a)
+                or not ((cross >= -1e-7).all() or (cross <= 1e-7).all())
+            ):
                 raise ValueError("polygon must be convex and nondegenerate")
             polygons.append(a.astype("float32").ravel())
         result["polygon"] = polygons
@@ -155,6 +194,7 @@ def validate_view(view: pd.DataFrame, meta: MatchMeta) -> pd.DataFrame:
 @dataclass(eq=False)
 class Clip:
     """Validated clip. Treat frames as immutable; build a new Clip after edits."""
+
     meta: MatchMeta
     frames: pd.DataFrame
     view: pd.DataFrame | None = None
@@ -167,7 +207,9 @@ class Clip:
         self.frames = validate_frames(self.frames, self.meta)
         if self.view is not None:
             self.view = validate_view(self.view, self.meta)
-        self._view_index = {} if self.view is None else dict(zip(self.view.frame, self.view.polygon))
+        self._view_index = (
+            {} if self.view is None else dict(zip(self.view.frame, self.view.polygon))
+        )
         self._index = {}
         for key, indices in self.frames.groupby("frame", sort=False).indices.items():
             self._index[int(key)] = slice(int(indices[0]), int(indices[-1]) + 1)
@@ -175,7 +217,9 @@ class Clip:
         self._usable = np.ones(self.meta.n_frames, dtype=bool)
         for segment in self.meta.segments:
             if not segment.usable:
-                self._usable[max(0, segment.start_frame):segment.end_frame + 1] = False
+                self._usable[max(0, segment.start_frame) : segment.end_frame + 1] = (
+                    False
+                )
 
     @property
     def duration(self) -> float:
@@ -191,7 +235,7 @@ class Clip:
         if self.view is None:
             if self.meta.source_video is not None:
                 return None
-            l, w = self.meta.pitch_length/2, self.meta.pitch_width/2
+            l, w = self.meta.pitch_length / 2, self.meta.pitch_width / 2
             return np.array([[-l, -w], [l, -w], [l, w], [-l, w]])
         polygon = self._view_index.get(frame)
         return None if polygon is None else np.asarray(polygon).reshape(-1, 2)
@@ -221,12 +265,19 @@ def load_clip(folder: Path) -> Clip:
         if not isinstance(data, dict):
             raise TrackingFormatError("match.json must contain a metadata object")
         if data.get("format_version") != FORMAT_VERSION:
-            raise TrackingFormatError(f"unsupported format_version: {data.get('format_version')}")
+            raise TrackingFormatError(
+                f"unsupported format_version: {data.get('format_version')}"
+            )
         data["home"] = TeamMeta(**data["home"])
         data["away"] = TeamMeta(**data["away"])
         data["segments"] = [Segment(**s) for s in data["segments"]]
-        clip = Clip(MatchMeta(**data), pd.read_parquet(folder / "frames.parquet"),
-                    pd.read_parquet(folder / "view.parquet") if (folder / "view.parquet").exists() else None)
+        clip = Clip(
+            MatchMeta(**data),
+            pd.read_parquet(folder / "frames.parquet"),
+            pd.read_parquet(folder / "view.parquet")
+            if (folder / "view.parquet").exists()
+            else None,
+        )
         clip._folder = folder.resolve()
         return clip
     except TrackingFormatError:

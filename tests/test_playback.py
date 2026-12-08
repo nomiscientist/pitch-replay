@@ -6,7 +6,7 @@ from pitch_replay.playback import Playback, SPEEDS
 def test_tick_advances_by_speed():
     p = Playback(1000, 25)
     p.set_speed(2)
-    p.tick(.5)
+    p.tick(0.5)
     assert p.position == 25 and p.frame == 25
 
 

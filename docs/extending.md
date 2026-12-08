@@ -121,5 +121,5 @@ Expose current-frame results through `position_series(clip)` for renderer and
 summary reuse, precomputing or caching the numerical work. Treat Clip data as
 immutable. Add exact-value tests for partial views, missing views, unobserved
 teams, unknown roles and unusable frames before implementation. Keep the
-all-overlay 1080p frame budget below 25 ms and a 750-frame series below two
+all-overlay 1080p frame budget below 40 ms and a 750-frame series below two
 seconds. Drawing belongs in `renderer.py` with skia, shared by window and export.

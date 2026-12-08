@@ -23,13 +23,17 @@ def test_writes_expected_frame_count(tmp_path):
 
 
 def test_window_subset(tmp_path):
-    out = render_video(synthetic_clip(2), tmp_path / "out.mp4", opts(), .4, 1.2)
+    out = render_video(synthetic_clip(2), tmp_path / "out.mp4", opts(), 0.4, 1.2)
     assert imageio_ffmpeg.count_frames_and_secs(str(out))[0] == 20
 
 
 def test_odd_size_raises(tmp_path):
     with pytest.raises(ValueError, match="even"):
-        render_video(synthetic_clip(1), tmp_path / "out.mp4", RenderOptions(width=321, height=180))
+        render_video(
+            synthetic_clip(1),
+            tmp_path / "out.mp4",
+            RenderOptions(width=321, height=180),
+        )
 
 
 def test_empty_window_raises(tmp_path):
@@ -44,13 +48,20 @@ def test_empty_clip_with_frames_renders(tmp_path):
 
 def test_progress_called(tmp_path):
     calls = []
-    render_video(synthetic_clip(.2), tmp_path / "out.mp4", opts(), progress=lambda i, n: calls.append((i, n)))
+    render_video(
+        synthetic_clip(0.2),
+        tmp_path / "out.mp4",
+        opts(),
+        progress=lambda i, n: calls.append((i, n)),
+    )
     assert calls == [(i, 5) for i in range(1, 6)]
 
 
 def test_ffmpeg_failure_has_stderr_and_no_partial_file(tmp_path, monkeypatch):
     executable = tmp_path / "fake-ffmpeg"
-    executable.write_text('#!/bin/sh\ncase "$1" in -L) echo "GNU Lesser General Public License"; exit 0;; -encoders) echo "libopenh264"; exit 0;; esac\necho "encoder exploded" >&2\nexit 1\n')
+    executable.write_text(
+        '#!/bin/sh\ncase "$1" in -L) echo "GNU Lesser General Public License"; exit 0;; -encoders) echo "libopenh264"; exit 0;; esac\necho "encoder exploded" >&2\nexit 1\n'
+    )
     executable.chmod(0o755)
     monkeypatch.setenv("IMAGEIO_FFMPEG_EXE", str(executable))
     out = tmp_path / "out.mp4"
@@ -65,7 +76,9 @@ def test_stock_wheel_dependency_and_no_build_script():
     config = tomllib.loads((root / "pyproject.toml").read_text())
     assert "imageio-ffmpeg>=0.8.1" in config["project"]["dependencies"]
     assert "no-binary-package" not in config.get("tool", {}).get("uv", {})
-    assert "allow-direct-references" not in config.get("tool", {}).get("hatch", {}).get("metadata", {})
+    assert "allow-direct-references" not in config.get("tool", {}).get("hatch", {}).get(
+        "metadata", {}
+    )
     assert not (root / "scripts/build_ffmpeg.py").exists()
 
 
@@ -73,14 +86,20 @@ def test_ffmpeg_override_uses_x264_without_licence_probe(tmp_path, monkeypatch):
     # An arbitrary executable is accepted: only encoding should be attempted.
     executable = tmp_path / "ffmpeg-override"
     log = tmp_path / "args"
-    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "' + str(log) + '"\ncat > /dev/null\n')
+    executable.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$@" > "' + str(log) + '"\ncat > /dev/null\n'
+    )
     executable.chmod(0o755)
     monkeypatch.setenv("IMAGEIO_FFMPEG_EXE", str(executable))
     before = dict(os.environ)
-    render_video(synthetic_clip(.08), tmp_path / "out.mp4", opts())
+    render_video(synthetic_clip(0.08), tmp_path / "out.mp4", opts())
     args = log.read_text().splitlines()
-    for flag, value in [("-c:v", "libx264"), ("-crf", "16"),
-                        ("-preset", "medium"), ("-pix_fmt", "yuv420p")]:
+    for flag, value in [
+        ("-c:v", "libx264"),
+        ("-crf", "16"),
+        ("-preset", "medium"),
+        ("-pix_fmt", "yuv420p"),
+    ]:
         assert args[args.index(flag) + 1] == value
     unchanged = dict(os.environ) == before
     assert unchanged, "export modified environment"
@@ -88,6 +107,7 @@ def test_ffmpeg_override_uses_x264_without_licence_probe(tmp_path, monkeypatch):
 
 def test_ffmpeg_resolution_does_not_set_environment(tmp_path, monkeypatch):
     import pitch_replay.export as exporter
+
     local = tmp_path / ".pitch-replay-cache/ffmpeg/bin/ffmpeg"
     local.parent.mkdir(parents=True)
     local.touch()
@@ -105,9 +125,11 @@ def test_ffmpeg_resolution_does_not_set_environment(tmp_path, monkeypatch):
 def test_failed_export_preserves_existing_destination(tmp_path, monkeypatch):
     out = tmp_path / "out.mp4"
     out.write_bytes(b"existing video")
+
     def fail(*args):
         raise RuntimeError("renderer failed")
+
     monkeypatch.setattr("pitch_replay.export.Renderer.frame_image", fail)
     with pytest.raises(RuntimeError, match="renderer failed"):
-        render_video(synthetic_clip(.08), out, opts())
+        render_video(synthetic_clip(0.08), out, opts())
     assert out.read_bytes() == b"existing video"

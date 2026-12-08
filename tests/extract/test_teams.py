@@ -7,91 +7,151 @@ from pitch_replay.synthetic import synthetic_clip
 from synthetic_broadcast import make_broadcast
 from pitch_replay.tracking import DEFAULT_TEAM_COLOURS
 
+
 def lab(rgb):
-    return cv2.cvtColor(np.array([[rgb]],np.float32)/255,cv2.COLOR_RGB2LAB)[0,0]
+    return cv2.cvtColor(np.array([[rgb]], np.float32) / 255, cv2.COLOR_RGB2LAB)[0, 0]
+
 
 def squads(extra=None):
-    colours=pd.DataFrame([(i,*lab((230,57,70) if i<11 else (42,111,219))) for i in range(1,21)],columns=['track_id','L','a','b'])
-    positions=pd.DataFrame([(0,i,-25 if i<11 else 25,0) for i in range(1,21)],columns=['frame','track_id','x','y'])
+    colours = pd.DataFrame(
+        [(i, *lab((230, 57, 70) if i < 11 else (42, 111, 219))) for i in range(1, 21)],
+        columns=["track_id", "L", "a", "b"],
+    )
+    positions = pd.DataFrame(
+        [(0, i, -25 if i < 11 else 25, 0) for i in range(1, 21)],
+        columns=["frame", "track_id", "x", "y"],
+    )
     if extra:
-        colour,x=extra
-        colours.loc[len(colours)]=[21,*lab(colour)]
-        positions.loc[len(positions)]=[0,21,x,0]
-    return colours,positions
+        colour, x = extra
+        colours.loc[len(colours)] = [21, *lab(colour)]
+        positions.loc[len(positions)] = [0, 21, x, 0]
+    return colours, positions
+
 
 def test_two_kits_split_cleanly():
-    c,p=squads()
-    c[["L","a","b"]]+=np.random.default_rng(0).normal(0,1.5,(len(c),3))
-    roles,meta=assign_roles(c,p)
+    c, p = squads()
+    c[["L", "a", "b"]] += np.random.default_rng(0).normal(0, 1.5, (len(c), 3))
+    roles, meta = assign_roles(c, p)
     assert not roles.role.eq("referee").any()
-    r=roles.set_index('track_id').role
-    assert r.loc[1:10].eq('home').all() and r.loc[11:20].eq('away').all()
-    assert meta['home_colour'].startswith('#') and meta['home_colour']!=meta['away_colour']
+    r = roles.set_index("track_id").role
+    assert r.loc[1:10].eq("home").all() and r.loc[11:20].eq("away").all()
+    assert (
+        meta["home_colour"].startswith("#")
+        and meta["home_colour"] != meta["away_colour"]
+    )
+
 
 def test_referee_outlier_in_midfield():
-    c,p=squads(((255,220,30),0)); r,_=assign_roles(c,p)
-    assert r.set_index('track_id').role.loc[21]=='referee'
+    c, p = squads(((255, 220, 30), 0))
+    r, _ = assign_roles(c, p)
+    assert r.set_index("track_id").role.loc[21] == "referee"
+
 
 def test_goalkeeper_outlier_joins_side_team():
-    c,p=squads(((255,220,30),-48)); r,_=assign_roles(c,p)
-    assert r.set_index('track_id').role.loc[21]=='home'
+    c, p = squads(((255, 220, 30), -48))
+    r, _ = assign_roles(c, p)
+    assert r.set_index("track_id").role.loc[21] == "home"
+
 
 def test_off_pitch_tracks_dropped():
-    c,p=squads(); p.loc[p.track_id==1,'y']=37
-    r,_=assign_roles(c,p); assert 1 not in r.track_id.values
+    c, p = squads()
+    p.loc[p.track_id == 1, "y"] = 37
+    r, _ = assign_roles(c, p)
+    assert 1 not in r.track_id.values
+
 
 def test_similar_kits_fall_back_to_unknown():
-    c,p=squads(); c[['L','a','b']]=[50,2,3]
-    r,m=assign_roles(c,p)
-    assert r.role.eq('unknown').all()
-    assert m=={'home_colour':DEFAULT_TEAM_COLOURS['home'],'away_colour':DEFAULT_TEAM_COLOURS['away']}
+    c, p = squads()
+    c[["L", "a", "b"]] = [50, 2, 3]
+    r, m = assign_roles(c, p)
+    assert r.role.eq("unknown").all()
+    assert m == {
+        "home_colour": DEFAULT_TEAM_COLOURS["home"],
+        "away_colour": DEFAULT_TEAM_COLOURS["away"],
+    }
+
 
 def test_fewer_than_six_tracks_unknown():
-    c,p=squads(); r,_=assign_roles(c.iloc[:5],p[p.track_id<=5]); assert r.role.eq('unknown').all()
+    c, p = squads()
+    r, _ = assign_roles(c.iloc[:5], p[p.track_id <= 5])
+    assert r.role.eq("unknown").all()
+
 
 def test_detector_class_overrides_colour():
-    c,p=squads(); p['cls']='person'; p.loc[p.track_id==1,'cls']='referee'; p.loc[p.track_id==20,'cls']='goalkeeper'
-    r,_=assign_roles(c,p); r=r.set_index('track_id').role
-    assert r[1]=='referee' and r[20]=='away'
+    c, p = squads()
+    p["cls"] = "person"
+    p.loc[p.track_id == 1, "cls"] = "referee"
+    p.loc[p.track_id == 20, "cls"] = "goalkeeper"
+    r, _ = assign_roles(c, p)
+    r = r.set_index("track_id").role
+    assert r[1] == "referee" and r[20] == "away"
+
 
 def test_track_colours_ignore_grass(tmp_path):
-    path=tmp_path/'fake.mp4'; _,b=make_broadcast(synthetic_clip(1,10),path)
+    path = tmp_path / "fake.mp4"
+    _, b = make_broadcast(synthetic_clip(1, 10), path)
     # Box width includes grass; torso extraction and masking should retain the kit.
-    b['x1']-=6; b['x2']+=6
-    with VideoReader(path) as reader: c=track_colours(b,reader)
+    b["x1"] -= 6
+    b["x2"] += 6
+    with VideoReader(path) as reader:
+        c = track_colours(b, reader)
     for r in c.itertuples():
-        expected=lab((230,57,70) if r.track_id<=11 else (42,111,219) if r.track_id<=22 else (247,201,72) if r.track_id==23 else (255,255,255))
-        assert np.linalg.norm(np.array([r.L,r.a,r.b])-expected)<15
+        expected = lab(
+            (230, 57, 70)
+            if r.track_id <= 11
+            else (42, 111, 219)
+            if r.track_id <= 22
+            else (247, 201, 72)
+            if r.track_id == 23
+            else (255, 255, 255)
+        )
+        assert np.linalg.norm(np.array([r.L, r.a, r.b]) - expected) < 15
 
 
 def test_identical_player_kits_with_special_kits_unknown():
-    c,p=squads()
-    c[['L','a','b']]=[50,60,30]
-    for tid,x in [(21,-48),(22,0)]:
-        c.loc[len(c)]=[tid,10,0,0]; p.loc[len(p)]=[0,tid,x,0]
-    r,_=assign_roles(c,p)
-    assert r.role.eq('unknown').all()
+    c, p = squads()
+    c[["L", "a", "b"]] = [50, 60, 30]
+    for tid, x in [(21, -48), (22, 0)]:
+        c.loc[len(c)] = [tid, 10, 0, 0]
+        p.loc[len(p)] = [0, tid, x, 0]
+    r, _ = assign_roles(c, p)
+    assert r.role.eq("unknown").all()
 
 
 def test_sideline_tracks_and_majority_outside_are_dropped():
-    c,p=squads(); p=p.astype({'x':float,'y':float}); p.loc[p.track_id==1,'y']=34.6
-    p.loc[p.track_id==2,'x']=53.1
+    c, p = squads()
+    p = p.astype({"x": float, "y": float})
+    p.loc[p.track_id == 1, "y"] = 34.6
+    p.loc[p.track_id == 2, "x"] = 53.1
     # Median x/y inside on opposite sides; most observations outside.
-    p=p[p.track_id!=3]
-    extra=pd.DataFrame([(f,3,x,y) for f,x,y in [(0,54,0),(1,0,36),(2,-54,0),(3,0,0)]],columns=p.columns)
-    p=pd.concat([p,extra])
-    roles,_=assign_roles(c,p)
-    assert set(roles.track_id).isdisjoint({1,2,3})
+    p = p[p.track_id != 3]
+    extra = pd.DataFrame(
+        [(f, 3, x, y) for f, x, y in [(0, 54, 0), (1, 0, 36), (2, -54, 0), (3, 0, 0)]],
+        columns=p.columns,
+    )
+    p = pd.concat([p, extra])
+    roles, _ = assign_roles(c, p)
+    assert set(roles.track_id).isdisjoint({1, 2, 3})
 
 
 def test_colour_sampling_is_one_sequential_pass(tmp_path):
-    path=tmp_path/'fake.mp4'; _,boxes=make_broadcast(synthetic_clip(2,10),path)
+    path = tmp_path / "fake.mp4"
+    _, boxes = make_broadcast(synthetic_clip(2, 10), path)
+
     class SequentialReader:
-        def __init__(self,r): self.r=r; self.seen=[]
+        def __init__(self, r):
+            self.r = r
+            self.seen = []
+
         def __iter__(self):
-            for f,im in self.r: self.seen.append(f); yield f,im
-        def read(self,f): raise AssertionError('random seek during colour sampling')
+            for f, im in self.r:
+                self.seen.append(f)
+                yield f, im
+
+        def read(self, f):
+            raise AssertionError("random seek during colour sampling")
+
     with VideoReader(path) as r:
-        reader=SequentialReader(r)
-        assert not track_colours(boxes,reader,samples_per_track=3).empty
-        assert reader.seen==list(range(20))
+        reader = SequentialReader(r)
+        assert not track_colours(boxes, reader, samples_per_track=3).empty
+        assert reader.seen == list(range(20))

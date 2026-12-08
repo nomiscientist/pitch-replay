@@ -1,4 +1,5 @@
 """Resizable pygame display for the shared renderer."""
+
 import os
 
 from .playback import Playback
@@ -6,7 +7,9 @@ from .renderer import Renderer, RenderOptions
 from .tracking import Clip
 
 
-def run_viewer(clip: Clip, opts: RenderOptions | None = None, max_frames: int | None = None) -> None:
+def run_viewer(
+    clip: Clip, opts: RenderOptions | None = None, max_frames: int | None = None
+) -> None:
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     import pygame
 
@@ -26,9 +29,13 @@ def run_viewer(clip: Clip, opts: RenderOptions | None = None, max_frames: int | 
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == pygame.VIDEORESIZE:
-                    screen = pygame.display.set_mode((max(1, event.w), max(1, event.h)), pygame.RESIZABLE)
+                    screen = pygame.display.set_mode(
+                        (max(1, event.w), max(1, event.h)), pygame.RESIZABLE
+                    )
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    opts.selected_track = renderer.track_at_px(playback.frame, *event.pos, opts)
+                    opts.selected_track = renderer.track_at_px(
+                        playback.frame, *event.pos, opts
+                    )
                 elif event.type == pygame.KEYDOWN:
                     key = event.key
                     if key == pygame.K_ESCAPE:
@@ -42,12 +49,19 @@ def run_viewer(clip: Clip, opts: RenderOptions | None = None, max_frames: int | 
                     elif key == pygame.K_DOWN:
                         playback.slower()
                     elif key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
-                        playback.set_speed({pygame.K_1: .5, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 4}[key])
+                        playback.set_speed(
+                            {
+                                pygame.K_1: 0.5,
+                                pygame.K_2: 1,
+                                pygame.K_3: 2,
+                                pygame.K_4: 4,
+                            }[key]
+                        )
                     elif key == pygame.K_r:
                         playback.restart()
                     elif key == pygame.K_l:
-                        states = ('id', 'speed', 'off')
-                        opts.labels = states[(states.index(opts.label_mode)+1) % 3]
+                        states = ("id", "speed", "off")
+                        opts.labels = states[(states.index(opts.label_mode) + 1) % 3]
                     elif key == pygame.K_c:
                         opts.control = not opts.control
                     elif key == pygame.K_d:
@@ -56,7 +70,9 @@ def run_viewer(clip: Clip, opts: RenderOptions | None = None, max_frames: int | 
                         opts.trails = not opts.trails
                     elif key == pygame.K_h:
                         states = (None, "home", "away")
-                        opts.heatmap = states[(states.index(opts.heatmap) + 1) % len(states)]
+                        opts.heatmap = states[
+                            (states.index(opts.heatmap) + 1) % len(states)
+                        ]
                     elif key == pygame.K_s:
                         opts.shape = not opts.shape
                     elif key == pygame.K_i:
@@ -66,7 +82,9 @@ def run_viewer(clip: Clip, opts: RenderOptions | None = None, max_frames: int | 
             opts.width, opts.height = screen.get_size()
             opts.playback_speed = playback.speed
             rgb = renderer.frame_image(playback.frame, opts)
-            screen.blit(pygame.image.frombuffer(rgb, (opts.width, opts.height), "RGB"), (0, 0))
+            screen.blit(
+                pygame.image.frombuffer(rgb, (opts.width, opts.height), "RGB"), (0, 0)
+            )
             pygame.display.flip()
             drawn += 1
             playback.tick(dt)

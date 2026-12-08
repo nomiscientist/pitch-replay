@@ -5,12 +5,15 @@ anti-aliased pitch, possession and pass counts, trails, heatmaps, team shape,
 and speed and distance per track. The same renderer feeds the window and
 1080p MP4 export. No GPU, trained model or footage is needed to see a replay.
 
+![Replay of the offline demo with space control, defensive lines and speed labels](docs/images/demo.png)
+
 ## Five-minute quick start
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), clone
-this repository, and from its root run:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then:
 
 ```sh
+git clone https://github.com/Sujar-Henry/pitch-replay.git
+cd pitch-replay
 uv venv --python 3.12
 uv pip install -e ".[dev]"
 uv run --no-editable pitch-replay demo
@@ -227,9 +230,6 @@ The live download test uses a fresh temporary cache and is deselected by default
 runs by default (threefold allowance under `CI`). No display is needed for
 tests. Development used kloppy 3.19.1, skia-python 144.1, pygame-ce 2.5.8 and
 imageio-ffmpeg 0.8.1; resolved versions are in `uv.lock`.
-
-MIT project licence. Dependency licences and the bundled encoder details are
-listed in [docs/dependencies.md](docs/dependencies.md).
 
 Non-editable development runs watch `src/**/*.py` in uv's build cache key, so
 source changes rebuild the local wheel. If an older cached install persists,

@@ -1,34 +1,53 @@
 """MIT supervision ByteTrack, reset on every shot segment."""
-import numpy as np
+
 import pandas as pd
 import supervision as sv
 from .detect import DET_COLUMNS
 from ..tracking import Segment
 
 
-def track_people(dets: pd.DataFrame, fps: float, segments: list[Segment]) -> pd.DataFrame:
-    people = dets.loc[dets.cls.ne('ball')]
-    groups = {int(f):g for f,g in people.groupby('frame')}
+def track_people(
+    dets: pd.DataFrame, fps: float, segments: list[Segment]
+) -> pd.DataFrame:
+    people = dets.loc[dets.cls.ne("ball")]
+    groups = {int(f): g for f, g in people.groupby("frame")}
     empty = people.iloc[:0]
-    rows,next_id = [],1
-    classes = {'person':0,'referee':1,'goalkeeper':2}
+    rows, next_id = [], 1
+    classes = {"person": 0, "referee": 1, "goalkeeper": 2}
     for segment in segments:
-        if not segment.usable: continue
-        tracker = sv.ByteTrack(frame_rate=round(fps),track_activation_threshold=.25,
-                               lost_track_buffer=round(fps),minimum_matching_threshold=.8)
+        if not segment.usable:
+            continue
+        tracker = sv.ByteTrack(
+            frame_rate=round(fps),
+            track_activation_threshold=0.25,
+            lost_track_buffer=round(fps),
+            minimum_matching_threshold=0.8,
+        )
         identities = {}
-        for frame in range(segment.start_frame,segment.end_frame+1):
-            group = groups.get(frame,empty)
-            detected = sv.Detections(xyxy=group[['x1','y1','x2','y2']].to_numpy(dtype=float).reshape(-1,4),
-                                     confidence=group.confidence.to_numpy(dtype=float),
-                                     class_id=group.cls.map(classes).to_numpy(dtype=int))
+        for frame in range(segment.start_frame, segment.end_frame + 1):
+            group = groups.get(frame, empty)
+            detected = sv.Detections(
+                xyxy=group[["x1", "y1", "x2", "y2"]]
+                .to_numpy(dtype=float)
+                .reshape(-1, 4),
+                confidence=group.confidence.to_numpy(dtype=float),
+                class_id=group.cls.map(classes).to_numpy(dtype=int),
+            )
             tracked = tracker.update_with_detections(detected)
             for i in range(len(tracked)):
                 old = int(tracked.tracker_id[i])
                 if old not in identities:
-                    identities[old] = next_id; next_id+=1
-                rows.append((frame,*tracked.xyxy[i],float(tracked.confidence[i]),
-                             ('person','referee','goalkeeper')[tracked.class_id[i]],identities[old]))
-    result = pd.DataFrame(rows,columns=DET_COLUMNS+['track_id'])
-    result['track_id'] = result.track_id.astype('int64')
+                    identities[old] = next_id
+                    next_id += 1
+                rows.append(
+                    (
+                        frame,
+                        *tracked.xyxy[i],
+                        float(tracked.confidence[i]),
+                        ("person", "referee", "goalkeeper")[tracked.class_id[i]],
+                        identities[old],
+                    )
+                )
+    result = pd.DataFrame(rows, columns=DET_COLUMNS + ["track_id"])
+    result["track_id"] = result.track_id.astype("int64")
     return result

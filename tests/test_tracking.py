@@ -6,21 +6,39 @@ import pandas as pd
 import pytest
 
 from pitch_replay.tracking import (
-    Clip, FRAME_COLUMNS, MatchMeta, Segment, TeamMeta, TrackingFormatError,
-    load_clip, save_clip, validate_frames,
+    Clip,
+    FRAME_COLUMNS,
+    MatchMeta,
+    Segment,
+    TeamMeta,
+    TrackingFormatError,
+    load_clip,
+    save_clip,
+    validate_frames,
 )
 
 
 def meta(n_frames=10, segments=None):
-    return MatchMeta(25.0, TeamMeta("Home", "#E63946"),
-                     TeamMeta("Away", "#2A6FDB"), "test", n_frames, segments or [])
+    return MatchMeta(
+        25.0,
+        TeamMeta("Home", "#E63946"),
+        TeamMeta("Away", "#2A6FDB"),
+        "test",
+        n_frames,
+        segments or [],
+    )
 
 
 def rows(data=None):
-    return pd.DataFrame(data if data is not None else [
-        (1, .04, 2, "away", 1, 2, True, 1),
-        (0, 0, 1, "home", 0, 0, True, 1),
-    ], columns=FRAME_COLUMNS)
+    return pd.DataFrame(
+        data
+        if data is not None
+        else [
+            (1, 0.04, 2, "away", 1, 2, True, 1),
+            (0, 0, 1, "home", 0, 0, True, 1),
+        ],
+        columns=FRAME_COLUMNS,
+    )
 
 
 def test_round_trip(tmp_path):
@@ -29,7 +47,7 @@ def test_round_trip(tmp_path):
     loaded = load_clip(tmp_path)
     assert loaded.meta == clip.meta
     pd.testing.assert_frame_equal(loaded.frames, clip.frames)
-    assert clip.duration == .4
+    assert clip.duration == 0.4
 
 
 def test_empty_clip_round_trip(tmp_path):
@@ -111,7 +129,7 @@ def test_observed_rejects_ambiguous_values(value):
 
 
 @pytest.mark.parametrize("column", ["frame", "track_id"])
-@pytest.mark.parametrize("value", [.9, 2**32, -(2**31)-1, float("nan")])
+@pytest.mark.parametrize("value", [0.9, 2**32, -(2**31) - 1, float("nan")])
 def test_identifiers_reject_fractional_null_and_overflow(column, value):
     df = rows().astype({column: "object"})
     df.loc[0, column] = value
@@ -127,8 +145,15 @@ def test_int64_overflow_must_not_wrap_to_zero(column):
         validate_frames(df, meta())
 
 
-@pytest.mark.parametrize("segment", [Segment(-1, 2, False), Segment(4, 3, True),
-                                   Segment(0, 10, False), Segment(10, 10, True)])
+@pytest.mark.parametrize(
+    "segment",
+    [
+        Segment(-1, 2, False),
+        Segment(4, 3, True),
+        Segment(0, 10, False),
+        Segment(10, 10, True),
+    ],
+)
 def test_invalid_segment_bounds_rejected(segment):
     with pytest.raises(TrackingFormatError, match="segment"):
         Clip(meta(segments=[segment]), rows([]))
@@ -140,7 +165,9 @@ def test_zero_frame_clip_rejects_segments():
 
 
 @pytest.mark.parametrize("role", ["home", "away"])
-@pytest.mark.parametrize("colour", ["red", "#fff", "#GG0000", "123456", "#123456\n", None])
+@pytest.mark.parametrize(
+    "colour", ["red", "#fff", "#GG0000", "123456", "#123456\n", None]
+)
 def test_invalid_team_colour_rejected(role, colour):
     m = meta()
     setattr(m, role, TeamMeta(role.title(), colour))
@@ -156,6 +183,7 @@ def test_clip_equality_uses_identity():
 
 def test_cache_dir_override_and_default_are_independent_of_cwd(tmp_path, monkeypatch):
     from pitch_replay import tracking
+
     monkeypatch.delenv("PITCH_REPLAY_CACHE", raising=False)
     before = tracking.cache_dir()
     monkeypatch.chdir(tmp_path)
@@ -165,10 +193,13 @@ def test_cache_dir_override_and_default_are_independent_of_cwd(tmp_path, monkeyp
     assert tracking.cache_dir() == tmp_path / "chosen"
 
 
-@pytest.mark.parametrize("start,end,expected", [(0, None, (0, 10)), (.041, .121, (2, 4)),
-                                               (0, 20, (0, 10)), (5, None, (10, 10))])
+@pytest.mark.parametrize(
+    "start,end,expected",
+    [(0, None, (0, 10)), (0.041, 0.121, (2, 4)), (0, 20, (0, 10)), (5, None, (10, 10))],
+)
 def test_shared_frame_range(start, end, expected):
     from pitch_replay import tracking
+
     assert tracking.frame_range(10, 25, start, end) == expected
 
 
@@ -177,8 +208,9 @@ def test_shared_default_team_colours(monkeypatch):
     from pitch_replay.synthetic import synthetic_clip
     from pitch_replay.importers import clip_from_kloppy
     from test_importers import tiny_dataset
+
     monkeypatch.setitem(tracking.DEFAULT_TEAM_COLOURS, "home", "#112233")
     monkeypatch.setitem(tracking.DEFAULT_TEAM_COLOURS, "away", "#445566")
-    for c in (synthetic_clip(.1), clip_from_kloppy(tiny_dataset())):
+    for c in (synthetic_clip(0.1), clip_from_kloppy(tiny_dataset())):
         for role in ("home", "away"):
             assert getattr(c.meta, role).colour == tracking.DEFAULT_TEAM_COLOURS[role]

@@ -1,4 +1,5 @@
 """Window-independent playback clock, expressed in fractional frames."""
+
 import math
 
 SPEEDS = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0)
